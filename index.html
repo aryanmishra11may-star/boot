@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Delivery Rescue</title>
+<meta name="claude:search" content="A delivery rescue chatbot prototype with a WhatsApp-style customer chat and an admin dashboard. Try replies in English, Hindi, Hinglish or Tamil to reschedule, fix an address or cancel a failed delivery.">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#172033;--mute:#5d677a;--line:#d5dbe6;--brand:#2438b8;--chat:#e4e9f7;--me:#ffe08a;--meink:#172033;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10162a;--card:#19213a;--ink:#e8ecf7;--mute:#9aa5c0;--line:#313c5c;--brand:#8ea0ff;--chat:#131a30;--me:#5c4a12;--meink:#fff3cc;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10162a;--card:#19213a;--ink:#e8ecf7;--mute:#9aa5c0;--line:#313c5c;--brand:#8ea0ff;--chat:#131a30;--me:#5c4a12;--meink:#fff3cc;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:16px}
+h1{margin:0;font-size:1.6rem;color:var(--brand)}h2{font-size:1.05rem;margin:0 0 8px}p{margin:2px 0 14px;color:var(--mute)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+select,input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}select{width:100%}
+#log{height:340px;overflow-y:auto;background:var(--chat);border-radius:8px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.m{max-width:85%;padding:7px 11px;border-radius:10px;background:var(--card);align-self:flex-start;overflow-wrap:anywhere}
+.u{align-self:flex-end;background:var(--me);color:var(--meink)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}#in{flex:1;min-width:0}
+#stats{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}#stats b{display:block;font-size:1.5rem;color:var(--brand)}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:7px 5px;border-bottom:1px solid var(--line);vertical-align:top}
+header{background:linear-gradient(120deg,#2438b8,#6a3fc4);color:#fff;border-radius:14px;padding:18px 20px;margin-bottom:16px}header h1{color:#fff;font-size:1.9rem}header p{color:#fff;margin:0}
+section{border-radius:14px;box-shadow:0 6px 20px #17203314}.m{box-shadow:0 1px 3px #0002;white-space:pre-wrap}
+#quick button{border-radius:20px;border-color:var(--brand);color:var(--brand);padding:5px 12px}#send{background:#2438b8;border-color:#2438b8;color:#fff;font-weight:600}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}#stats div{background:var(--chat);border-radius:10px;padding:10px}
+.tag{display:inline-block;padding:1px 9px;border-radius:20px;font-weight:600;background:#fde0e0;color:#8c1c1c}.ok{background:#d8f3df;color:#14602c}.warn{background:#fff0c2;color:#6b4b00}
+tbody tr,tr{cursor:pointer}#reset{margin-top:10px}
+</style></head><body>
+<header><h1>🚚 Delivery Rescue</h1><p>Turn failed deliveries into successful ones. Reply as the customer and watch the dashboard update.</p></header>
+<main>
+<section><h2>Customer chat</h2>
+<div class="row"><select id="pick" aria-label="Order" style="flex:1;width:auto;min-width:0"></select><button id="next">New customer</button></div>
+<div id="log" aria-live="polite"></div>
+<div class="row" id="quick"></div>
+<div class="row"><input id="in" placeholder="Type a reply" aria-label="Reply"><button id="send">Send</button></div></section>
+<section><h2>Admin dashboard</h2><div id="stats"></div><div class="wrap"><table id="tbl"></table></div><button id="reset">Reset demo</button></section>
+</main>
+<script>
+const O=[["DL101","Priya","Unavailable","12 MG Road",899],["DL102","Arun","Wrong address","4 Lake Street",1499],["DL103","Rahul","Refused","7 Station Road",649],["DL104","Meena","Unavailable","22 Temple Street",1199]]
+.map(([id,name,why,addr,amt])=>({id,name,why,addr,amt,status:"Failed",note:"",lang:"en",step:"",chat:[]}));
+const NAMES="Priya|Arun|Rahul|Meena|Amit|Sneha|Karthik|Pooja|Vikram|Divya|Imran|Anjali|Suresh|Neha|Ravi|Lakshmi|Sandeep|Kavya|Manoj|Fatima".split("|").sort(()=>Math.random()-.5);
+O.forEach(o=>o.name=NAMES.pop());
+const used=[];
+function newOrder(){if(!NAMES.length)NAMES.push(...used.splice(0));const b=O[Math.floor(Math.random()*4)],name=NAMES.pop();used.push(name);O.push({...b,id:"DL"+(101+O.length),name,addr:["12 MG Road","4 Lake Street","7 Station Road","22 Temple Street"][Math.floor(Math.random()*4)],amt:499+100*Math.floor(Math.random()*15),status:"Failed",note:"",lang:"en",step:"",chat:[],miss:0,busy:false,pending:""});const i=O.length-1;$("pick").add(new Option(`${O[i].id}, ${name}: ${O[i].why}`,i));$("pick").value=i;open(i)}
+const T={
+en:{hi:o=>`Hi ${o.name}, we couldn’t deliver order ${o.id} (₹${o.amt}). Would you like to reschedule, change the address or cancel?`,day:"Which day suits you? For example: today, tomorrow or Monday.",addr:"Please send the full new address with PIN code.",bad:"Please include the house number, street and 6-digit PIN code.",confirmA:a=>`New address: ${a}. Is this correct? (yes / no)`,done:d=>`Done. Delivery is scheduled for ${d}.`,saved:"Address updated. We’ll attempt delivery again tomorrow.",why:"Sorry to hear that. Why do you want to cancel? Reply “reschedule” if you’d like it later.",cancel:"Your order is cancelled. Thank you.",human:"I’ll ask our support team to contact you."},
+hi:{hi:o=>`नमस्ते ${o.name}, ऑर्डर ${o.id} (₹${o.amt}) डिलीवर नहीं हो सका। क्या आप नया समय, पता बदलना या कैंसल चाहेंगे?`,day:"किस दिन डिलीवरी करें? जैसे: आज, कल या सोमवार।",addr:"कृपया पिन कोड के साथ पूरा नया पता भेजें।",bad:"कृपया मकान नंबर, गली और 6 अंकों का पिन कोड लिखें।",confirmA:a=>`नया पता: ${a}। क्या यह सही है? (हाँ / नहीं)`,done:d=>`ठीक है, डिलीवरी ${d} को होगी।`,saved:"पता बदल दिया गया है। हम कल फिर डिलीवरी करेंगे।",why:"आप कैंसल क्यों करना चाहते हैं? बाद में चाहिए तो “बाद में” लिखें।",cancel:"आपका ऑर्डर कैंसल कर दिया गया है।",human:"हमारी टीम आपसे संपर्क करेगी।"},
+hing:{hi:o=>`Hi ${o.name}, aapka order ${o.id} (₹${o.amt}) deliver nahi ho paya. Reschedule, address change ya cancel karna hai?`,day:"Kis din delivery chahiye? Jaise: aaj, kal ya Monday.",addr:"Naya pura address PIN code ke saath bhejiye.",bad:"House number, street aur 6-digit PIN code bhi likhiye.",confirmA:a=>`Naya address: ${a}. Sahi hai? (haan / nahi)`,done:d=>`Ho gaya. Delivery ${d} ko hogi.`,saved:"Address update ho gaya. Kal dobara delivery karenge.",why:"Cancel kyun karna hai? Baad mein chahiye to “reschedule” likhiye.",cancel:"Aapka order cancel ho gaya hai.",human:"Hamari team aapse contact karegi."},
+ta:{hi:o=>`வணக்கம் ${o.name}, ஆர்டர் ${o.id} (₹${o.amt}) டெலிவரி ஆகவில்லை. வேறு நாள், முகவரி மாற்றம் அல்லது ரத்து வேண்டுமா?`,day:"எந்த நாள் வேண்டும்? உதாரணம்: இன்று, நாளை, திங்கள்.",addr:"பின் கோடுடன் புதிய முழு முகவரியை அனுப்பவும்.",bad:"வீட்டு எண், தெரு மற்றும் 6 இலக்க பின் கோடு சேர்க்கவும்.",confirmA:a=>`புதிய முகவரி: ${a}. சரியா? (ஆம் / இல்லை)`,done:d=>`சரி, ${d} அன்று டெலிவரி செய்யப்படும்.`,saved:"முகவரி மாற்றப்பட்டது. நாளை மீண்டும் டெலிவரி செய்வோம்.",why:"ஏன் ரத்து செய்ய வேண்டும்? பிறகு வேண்டுமெனில் “வேறு நாள்” என்று எழுதவும்.",cancel:"உங்கள் ஆர்டர் ரத்து செய்யப்பட்டது.",human:"எங்கள் குழு உங்களைத் தொடர்பு கொள்ளும்."}};
+const has=(t,l)=>l.split("|").some(w=>/^[a-z ]+$/.test(w)?new RegExp(`\\b${w}\\b`).test(t):t.includes(w));
+const lang=(t,old)=>/[\u0B80-\u0BFF]/.test(t)?"ta":/[\u0900-\u097F]/.test(t)?"hi":has(t,"hai|kal|nahi|haan|karo|karna|chahiye|mera|pata|aaj|baad")?"hing":/^[\d\s]*$/.test(t)?old:has(t,"yes|no|reschedule|cancel|address|tomorrow|today|please")?"en":old;
+const DAY="today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|aaj|kal|parso|आज|कल|परसों|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|இன்று|நாளை|திங்கள்|செவ்வாய்|புதன்|வியாழன்|வெள்ளி|சனி|ஞாயிறு";
+function reply(o,raw){
+const t=raw.toLowerCase().trim();if(o.step!=="addr")o.lang=lang(t,o.lang);const L=T[o.lang];
+const day=DAY.split("|").find(d=>has(t,d));
+const sched=d=>{o.status="Rescheduled";o.note="For "+d;o.step="";return L.done(d)};
+const ask=(s,m)=>{o.step=s;return m};
+if(o.status==="Cancelled (RTO)"){o.step="";return L.cancel}
+if(has(t,"agent|human|support|complaint")){o.status="Needs agent";o.step="";return L.human}
+if((o.step==="addr"||o.step==="confirm")&&has(t,"cancel|कैंसल|रद्द|ரத்து"))return ask("why",L.why);
+if(o.step==="addr"){if(!/\b\d{6}\b/.test(t)||t.length<15)return L.bad;o.pending=raw;return ask("confirm",L.confirmA(raw))}
+if(o.step==="confirm"){if(has(t,"no|nahi|नहीं|இல்லை"))return ask("addr",L.addr);if(has(t,"yes|haan|ha|ok|हाँ|हां|ஆம்")){o.addr=o.pending;o.status="Address updated";o.note="Retry tomorrow";o.step="";return L.saved}return L.confirmA(o.pending)}
+if(has(t,"address|pata|पता|முகவரி"))return ask("addr",L.addr);
+if(o.step==="why"&&!has(t,"reschedule|later|baad|बाद|வேறு")&&!day){o.status="Cancelled (RTO)";o.note="Reason: "+raw;o.step="";return L.cancel}
+if(has(t,"cancel|refuse|don't want|nahi chahiye|कैंसल|रद्द|नहीं चाहिए|ரத்து|வேண்டாம்"))return ask("why",L.why);
+if(day)return sched(day);
+if(has(t,"reschedule|later|baad|बाद|नया समय|வேறு|yes|haan"))return ask("day",L.day);
+o.miss=(o.miss||0)+1;if(o.miss>1){o.status="Needs agent";return L.human}
+return L.hi(o)}
+const $=id=>document.getElementById(id);let cur=O[0];
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+function draw(){
+$("log").replaceChildren(...cur.chat.map(([w,m])=>el("div",m,"m "+w)));$("log").scrollTop=1e6;
+const n=s=>O.filter(o=>s.includes(o.status));
+const saved=n(["Rescheduled","Address updated"]);
+$("stats").replaceChildren(...[["Failed, waiting",n(["Failed"]).length],["Rescued",saved.length],["Cancelled",n(["Cancelled (RTO)"]).length],["Rescue rate",Math.round(100*saved.length/O.length)+"%"],["Order value rescued","₹"+saved.reduce((a,o)=>a+o.amt,0)]].map(([k,v])=>{const d=el("div",k);d.prepend(el("b",v));return d}));
+$("tbl").replaceChildren(...[null,...O].map(o=>{const r=el("tr","");(o?[o.id+" "+o.name,o.why,o.status+(o.note?". "+o.note:""),o.addr]:["Order","Problem","Status","Address"]).forEach(v=>r.append(el(o?"td":"th",v)));if(o){const c=r.children[2];const s=el("span",o.status,"tag "+(["Rescheduled","Address updated"].includes(o.status)?"ok":o.status==="Needs agent"?"warn":""));c.replaceChildren(s,el("div",o.note));r.onclick=()=>{$("pick").value=O.indexOf(o);open(O.indexOf(o))}}return r}));quick()}
+function quick(){const q=cur.status==="Cancelled (RTO)"?[]:cur.step==="day"?{en:["Today","Tomorrow","Monday"],hi:["आज","कल","सोमवार"],hing:["Aaj","Kal","Monday"],ta:["இன்று","நாளை","திங்கள்"]}[cur.lang]:cur.step==="confirm"?{en:["Yes","No"],hi:["हाँ","नहीं"],hing:["Haan","Nahi"],ta:["ஆம்","இல்லை"]}[cur.lang]:cur.step==="addr"?["Flat 5, Park Road, Jamshedpur 831001"]:cur.step==="why"?{en:["Ordered by mistake","Reschedule"],hi:["गलती से ऑर्डर हुआ","बाद में"],hing:["Galti se order hua","Baad mein"],ta:["தவறாக ஆர்டர் செய்தேன்","வேறு நாள்"]}[cur.lang]:["Reschedule","Change address","Cancel order","kal bhej do","पता बदलना है","வேறு நாள்"];
+$("quick").replaceChildren(...q.map(x=>{const b=el("button",x);b.onclick=()=>send(x);return b}))}
+function send(v){v=v.trim();const o=cur;if(!v||o.busy)return;o.busy=true;o.chat.push(["u",v],["b","typing…"]);$("in").value="";draw();setTimeout(()=>{o.chat.pop();o.chat.push(["b",reply(o,v)]);o.busy=false;draw()},600)}
+function open(i){cur=O[i];if(!cur.chat.length)cur.chat.push(["b",T.en.hi(cur)]);draw()}
+O.forEach((o,i)=>$("pick").add(new Option(`${o.id}, ${o.name}: ${o.why}`,i)));
+$("pick").onchange=e=>open(e.target.value);
+$("reset").onclick=()=>location.reload();$("next").onclick=newOrder;
+$("send").onclick=()=>send($("in").value);
+$("in").onkeydown=e=>{if(e.key==="Enter")send($("in").value)};
+open(0);
+</script></body></html>
